@@ -1,0 +1,126 @@
+{
+  "sourceLanguage": "en",
+  "version": "1.0",
+  "strings": {
+    "Signed in as": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecté en tant que"
+          }
+        }
+      }
+    },
+    "Sign Out": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se déconnecter"
+          }
+        }
+      }
+    },
+    "Hardcore mode": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode hardcore"
+          }
+        }
+      }
+    },
+    "No save states, rewind, cheats or slow motion, for full points and the leaderboards.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sans sauvegardes instantanées, retour arrière, triches ni ralenti, pour tous les points et les classements."
+          }
+        }
+      }
+    },
+    "User Name": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom d’utilisateur"
+          }
+        }
+      }
+    },
+    "Password": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mot de passe"
+          }
+        }
+      }
+    },
+    "Create an Account": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créer un compte"
+          }
+        }
+      }
+    },
+    "Sign In": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter"
+          }
+        }
+      }
+    },
+    "RetroAchievements didn't accept that sign-in.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RetroAchievements n’a pas accepté cette connexion."
+          }
+        }
+      }
+    },
+    "RetroAchievements didn't answer as expected. Try again later.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RetroAchievements n’a pas répondu comme prévu. Réessayez plus tard."
+          }
+        }
+      }
+    },
+    "RetroAchievements doesn't know this game.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RetroAchievements ne connaît pas ce jeu."
+          }
+        }
+      }
+    },
+    "Your password is only sent to retroachievements.org to sign in; the sign-in token it gives back is kept in the Keychain.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre mot de passe n’est envoyé qu’à retroachievements.org pour la connexion ; le jeton qu’il renvoie est gardé dans le trousseau."
+          }
+        }
+      }
+    }
+  }
+}
