@@ -69,13 +69,18 @@ public final class AchievementsAccountStore {
         return AchievementsAccount(username: username, token: token, hardcore: hardcore)
     }
 
+    /// Signs in and keeps the token; a sign-in already under way makes this return at once. Signing in as
+    /// someone else removes the previous account's token.
     public func signIn(username: String, password: String) async {
+        guard !isSigningIn else { return }
         isSigningIn = true
         error = nil
         defer { isSigningIn = false }
         do {
             let account = try await client.signIn(username: username, password: password)
+            let previous = self.username ?? storage.defaults.string(forKey: storage.usernameKey)
             try storage.keychain.set(account.token, for: account.username)
+            if let previous, previous != account.username { try? storage.keychain.remove(previous) }
             storage.defaults.set(account.username, forKey: storage.usernameKey)
             self.username = account.username
             hasToken = true

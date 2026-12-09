@@ -188,6 +188,31 @@ let patchJSON = #"""
         #expect(store.error == .network(status: nil) && store.account == nil)
     }
 
+    @Test func pressingSignInTwiceSendsOneSignIn() async {
+        let site = FakeSite(["login2": #"{"Success":true,"User":"Player","Token":"abc123"}"#])
+        let slow: RetroAchievementsClient.Transport = { request in
+            try await Task.sleep(for: .milliseconds(50))
+            return try await site.transport(request)
+        }
+        let store = AchievementsAccountStore(storage: storage(), client: RetroAchievementsClient(userAgent: "T", transport: slow))
+        async let first: Void = store.signIn(username: "player", password: "secret")
+        async let second: Void = store.signIn(username: "player", password: "secret")
+        _ = await (first, second)
+        #expect(site.sent.count == 1 && store.username == "Player")
+    }
+
+    @Test func signingInAsSomeoneElseForgetsTheFirstToken() async {
+        let site = FakeSite(["login2": #"{"Success":true,"User":"First","Token":"one"}"#])
+        let storage = storage()
+        let store = AchievementsAccountStore(storage: storage, client: RetroAchievementsClient(userAgent: "T", transport: site.transport))
+        await store.signIn(username: "first", password: "a")
+        let other = FakeSite(["login2": #"{"Success":true,"User":"Second","Token":"two"}"#])
+        let switched = AchievementsAccountStore(storage: storage, client: RetroAchievementsClient(userAgent: "T", transport: other.transport))
+        await switched.signIn(username: "second", password: "b")
+        #expect(switched.account == AchievementsAccount(username: "Second", token: "two"))
+        #expect(storage.keychain.string(for: "First") == nil)
+    }
+
     @Test func errorsHaveWords() {
         #expect(AchievementsSignInSection<AchievementsPasswordNote>.message(for: .rejected("Site words")) == "Site words")
         #expect(!AchievementsSignInSection<AchievementsPasswordNote>.message(for: .unreadable).isEmpty)

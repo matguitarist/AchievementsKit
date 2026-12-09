@@ -1,5 +1,15 @@
 # Fix log
 
+## 2026-12-09 A second sign-in, and the old token left behind
+
+Symptom: pressing Return in the password field and clicking Sign In sent two `login2` requests; signing in as
+another user left the first user's token in the Keychain for good.
+Cause: `AchievementsAccountStore.signIn` set `isSigningIn` but never checked it, and kept the new token without
+removing the one stored under the previous user name (each user name is its own Keychain item).
+Fix: `signIn` returns at once while `isSigningIn`; after keeping the new token it removes the previous user's.
+Rule: a busy flag guards its own action, not only the button; when a secret is stored per name, replacing the
+name removes the secret stored under the old one.
+
 ## 2026-12-09 No connection read as a refused sign-in
 
 Symptom: signing in offline showed "The Internet connection appears to be offline." where the site's refusal goes,
