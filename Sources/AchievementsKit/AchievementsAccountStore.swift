@@ -94,6 +94,27 @@ public final class AchievementsAccountStore {
         }
     }
 
+    /// Asks retroachievements.org whether the kept token still works, as an app does at launch. A token the
+    /// site refuses (a changed password, a revoked token) signs out, with `error` saying why; a network failure
+    /// keeps the account. Returns what went wrong, nil when the token is good or nobody is signed in.
+    @discardableResult
+    public func checkSignIn() async -> AchievementsError? {
+        guard let account, !isSigningIn else { return nil }
+        do {
+            try await client.verify(account)
+            return nil
+        } catch let failure as AchievementsError {
+            // Only drop the account still signed in: someone may have signed out or in meanwhile.
+            if case .rejected = failure, self.account?.username == account.username, self.account?.token == account.token {
+                signOut()
+                error = failure
+            }
+            return failure
+        } catch {
+            return nil
+        }
+    }
+
     public func signOut() {
         if let username { try? storage.keychain.remove(username) }
         storage.defaults.removeObject(forKey: storage.usernameKey)

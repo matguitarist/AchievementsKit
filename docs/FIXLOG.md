@@ -1,5 +1,15 @@
 # Fix log
 
+## 2026-12-09 A revoked token still looked signed in
+
+Symptom: after changing the RetroAchievements password, the app still said "Signed in as" while every request
+failed with "Invalid user/token combination."
+Cause: `RetroAchievementsClient.verify(_:)` existed but nothing called it; the store trusted the kept token forever.
+Fix: `AchievementsAccountStore.checkSignIn()` verifies the token; a refusal signs out and sets `error`, a network
+failure keeps the account.
+Rule: a kept credential is checked once at launch (or when first used), and only a refusal from the server
+forgets it, never a failure to reach it.
+
 ## 2026-12-09 Hashing a ROM from a view held up the window
 
 Symptom: a launcher hashing a ROM from a main-actor model or a view's `.task` paused the window while the file

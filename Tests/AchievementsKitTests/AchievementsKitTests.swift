@@ -224,6 +224,26 @@ let patchJSON = #"""
         #expect(storage.keychain.string(for: "First") == nil)
     }
 
+    @Test func aRevokedTokenSignsOutAtLaunchButAnOfflineLaunchKeepsTheAccount() async {
+        let storage = storage()
+        try? storage.keychain.set("old", for: "Player")
+        storage.defaults.set("Player", forKey: storage.usernameKey)
+        let fine = FakeSite(["login2": #"{"Success":true,"User":"Player","Token":"old"}"#])
+        let store = AchievementsAccountStore(storage: storage, client: RetroAchievementsClient(userAgent: "T", transport: fine.transport))
+        #expect(await store.checkSignIn() == nil && store.account != nil)
+        #expect(FakeSite.fields(fine.sent[0]) == ["r": "login2", "u": "Player", "t": "old"])
+
+        let offline = AchievementsAccountStore(storage: storage, client: RetroAchievementsClient(userAgent: "T", httpTransport: { _ in throw URLError(.notConnectedToInternet) }))
+        #expect(await offline.checkSignIn() == .network(status: nil))
+        #expect(offline.account != nil && offline.error == nil)
+
+        let revoked = FakeSite(["login2": #"{"Success":false,"Error":"Invalid user/token combination."}"#])
+        let refused = AchievementsAccountStore(storage: storage, client: RetroAchievementsClient(userAgent: "T", transport: revoked.transport))
+        #expect(await refused.checkSignIn() == .rejected("Invalid user/token combination."))
+        #expect(refused.account == nil && refused.error == .rejected("Invalid user/token combination."))
+        #expect(storage.account == nil)
+    }
+
     @Test func errorsHaveWords() {
         #expect(AchievementsSignInSection<AchievementsPasswordNote>.message(for: .rejected("Site words")) == "Site words")
         #expect(!AchievementsSignInSection<AchievementsPasswordNote>.message(for: .unreadable).isEmpty)
