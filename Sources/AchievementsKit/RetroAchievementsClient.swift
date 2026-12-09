@@ -9,21 +9,40 @@ public enum AchievementsError: Error, Equatable, Sendable {
     case unreadable
     /// The ROM isn't one retroachievements.org knows.
     case unknownGame
+    /// retroachievements.org couldn't be reached (no connection, a timeout: `status` is nil) or answered with an
+    /// HTTP error and no refusal of its own (`status` is the code). Worth trying again later.
+    case network(status: Int?)
+    /// The token couldn't be kept in the Keychain.
+    case keychain
 }
 
 /// The requests RetroArch, the emulators and rcheevos send to `dorequest.php`, form-encoded. Every
 /// call names the app in its User-Agent, as RetroAchievements asks of clients.
 public struct RetroAchievementsClient: Sendable {
+    /// Sends a request and returns only the body; every answer counts as HTTP 200.
     public typealias Transport = @Sendable (URLRequest) async throws -> Data
+    /// Sends a request and returns the body and the response, whose HTTP status is checked.
+    public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
     public let userAgent: String
     public var endpoint = URL(string: "https://retroachievements.org/dorequest.php")!
-    private let transport: Transport
+    private let transport: HTTPTransport
 
-    /// `userAgent` is "App/1.2.3 (macOS 26.2)"; see `userAgent(app:version:)`.
+    /// `userAgent` is "App/1.2.3 (macOS 26.2)"; see `userAgent(app:version:)`. With no `transport`, requests go
+    /// through `URLSession.shared` and the HTTP status is checked.
     public init(userAgent: String, transport: Transport? = nil) {
         self.userAgent = userAgent
-        self.transport = transport ?? { request in try await URLSession.shared.data(for: request).0 }
+        if let transport {
+            self.transport = { request in (try await transport(request), URLResponse()) }
+        } else {
+            self.transport = { request in try await URLSession.shared.data(for: request) }
+        }
+    }
+
+    /// A transport that also returns the response, so its HTTP status is checked (tests, a custom URLSession).
+    public init(userAgent: String, httpTransport: @escaping HTTPTransport) {
+        self.userAgent = userAgent
+        self.transport = httpTransport
     }
 
     /// "App/1.2.3 (macOS 26.2) AchievementsKit/0.1": the app, its version and the system, then this kit.
@@ -111,10 +130,25 @@ public struct RetroAchievementsClient: Sendable {
 
     private struct Status: Decodable { let Success: Bool?; let Error: String? }
 
+    /// Throws only `AchievementsError`, or `CancellationError` when the task was cancelled.
     private func send<Response: Decodable>(_ fields: [String: String]) async throws -> Response {
-        let data = try await transport(request(fields))
-        guard let status = try? JSONDecoder().decode(Status.self, from: data) else { throw AchievementsError.unreadable }
-        if status.Success == false { throw AchievementsError.rejected(status.Error ?? "") }
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await transport(request(fields))
+        } catch let error as AchievementsError {
+            throw error
+        } catch {
+            if Task.isCancelled || error is CancellationError { throw CancellationError() }
+            throw AchievementsError.network(status: nil)
+        }
+        let status = try? JSONDecoder().decode(Status.self, from: data)
+        // As rcheevos does, a refusal in the body counts whatever the HTTP status (the site answers 401 or 403 with one).
+        if status?.Success == false { throw AchievementsError.rejected(status?.Error ?? "") }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw AchievementsError.network(status: http.statusCode)
+        }
+        guard status != nil else { throw AchievementsError.unreadable }
         do { return try JSONDecoder().decode(Response.self, from: data) } catch { throw AchievementsError.unreadable }
     }
 }

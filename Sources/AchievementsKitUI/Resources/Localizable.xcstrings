@@ -121,6 +121,36 @@
           }
         }
       }
+    },
+    "Can't reach RetroAchievements. Check your connection and try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de joindre RetroAchievements. Vérifiez votre connexion et réessayez."
+          }
+        }
+      }
+    },
+    "RetroAchievements isn't answering right now. Try again later.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RetroAchievements ne répond pas pour le moment. Réessayez plus tard."
+          }
+        }
+      }
+    },
+    "The sign-in couldn't be kept in the Keychain.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La connexion n’a pas pu être gardée dans le trousseau."
+          }
+        }
+      }
     }
   }
 }

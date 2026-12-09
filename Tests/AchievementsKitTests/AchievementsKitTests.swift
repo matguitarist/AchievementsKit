@@ -87,6 +87,32 @@ let patchJSON = #"""
         #expect(progress.game.achievements[0].badgeURL(locked: true).absoluteString == "https://media.retroachievements.org/Badge/11111_lock.png")
     }
 
+    @Test func noConnectionIsANetworkFailureNotARefusal() async {
+        let client = RetroAchievementsClient(userAgent: "T", httpTransport: { _ in throw URLError(.notConnectedToInternet) })
+        await #expect(throws: AchievementsError.network(status: nil)) { try await client.signIn(username: "a", password: "b") }
+    }
+
+    @Test func anHTTPErrorIsANetworkFailureUnlessTheSiteSaysNo() async {
+        func answering(_ status: Int, _ body: String) -> RetroAchievementsClient {
+            RetroAchievementsClient(userAgent: "T", httpTransport: { request in
+                (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+            })
+        }
+        await #expect(throws: AchievementsError.network(status: 503)) {
+            try await answering(503, "<html>Service Unavailable</html>").signIn(username: "a", password: "b")
+        }
+        await #expect(throws: AchievementsError.network(status: 500)) {
+            try await answering(500, #"{"Success":true,"User":"a","Token":"t"}"#).signIn(username: "a", password: "b")
+        }
+        // rcheevos reads the JSON of a 401 or 403: the site's refusal, with its words.
+        await #expect(throws: AchievementsError.rejected("Invalid User/Password combination. Please try again")) {
+            try await answering(401, #"{"Success":false,"Status":401,"Code":"invalid_credentials","Error":"Invalid User/Password combination. Please try again"}"#)
+                .signIn(username: "a", password: "b")
+        }
+        let account = try? await answering(200, #"{"Success":true,"User":"a","Token":"t"}"#).signIn(username: "a", password: "b")
+        #expect(account?.token == "t")
+    }
+
     @Test func anUnknownROMSaysSo() async {
         let site = FakeSite(["gameid": #"{"Success":true,"GameID":0}"#])
         let client = RetroAchievementsClient(userAgent: "Test/1.0", transport: site.transport)
@@ -155,8 +181,18 @@ let patchJSON = #"""
         #expect(signedOut.value && store.account == nil)
     }
 
+    @Test func signingInOfflineSaysTheSiteCantBeReached() async {
+        let store = AchievementsAccountStore(storage: storage(),
+                                             client: RetroAchievementsClient(userAgent: "T", httpTransport: { _ in throw URLError(.timedOut) }))
+        await store.signIn(username: "a", password: "b")
+        #expect(store.error == .network(status: nil) && store.account == nil)
+    }
+
     @Test func errorsHaveWords() {
         #expect(AchievementsSignInSection<AchievementsPasswordNote>.message(for: .rejected("Site words")) == "Site words")
         #expect(!AchievementsSignInSection<AchievementsPasswordNote>.message(for: .unreadable).isEmpty)
+        #expect(AchievementsSignInSection<AchievementsPasswordNote>.message(for: .network(status: nil))
+                != AchievementsSignInSection<AchievementsPasswordNote>.message(for: .rejected("")))
+        #expect(!AchievementsSignInSection<AchievementsPasswordNote>.message(for: .keychain).isEmpty)
     }
 }

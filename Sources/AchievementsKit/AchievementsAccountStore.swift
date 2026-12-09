@@ -81,8 +81,11 @@ public final class AchievementsAccountStore {
             hasToken = true
         } catch let failure as AchievementsError {
             error = failure
+        } catch is CancellationError {
+            return
         } catch {
-            self.error = .rejected(error.localizedDescription)
+            // The client throws only AchievementsError, so this is the Keychain refusing the token.
+            self.error = .keychain
         }
     }
 
