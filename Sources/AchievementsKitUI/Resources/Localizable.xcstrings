@@ -151,6 +151,106 @@
           }
         }
       }
+    },
+    "%@ Achievements": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Succès de %@"
+          }
+        }
+      }
+    },
+    "Show %@'s achievements on RetroAchievements": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les succès de %@ sur RetroAchievements"
+          }
+        }
+      }
+    },
+    "%lld of %lld achievements · %lld of %lld points": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld succès sur %2$lld · %3$lld points sur %4$lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld unlocked · %lld of %lld points": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld débloqués sur %2$lld · %3$lld points sur %4$lld"
+          }
+        }
+      }
+    },
+    "%lld pts": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pts"
+          }
+        }
+      }
+    },
+    "Loading achievements…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chargement des succès…"
+          }
+        }
+      }
+    },
+    "Achievements unavailable": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Succès indisponibles"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Unlocked": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Débloqué"
+          }
+        }
+      }
+    },
+    "Locked": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verrouillé"
+          }
+        }
+      }
     }
   }
 }

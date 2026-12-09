@@ -69,18 +69,8 @@ public struct AchievementsSignInSection<Footer: View>: View {
         }
     }
 
-    /// The error in the person's language; the site's own words when it gave a reason.
-    public static func message(for error: AchievementsError) -> String {
-        switch error {
-        case .rejected(let reason) where !reason.isEmpty: reason
-        case .rejected: String(localized: "RetroAchievements didn't accept that sign-in.", bundle: .module)
-        case .unreadable: String(localized: "RetroAchievements didn't answer as expected. Try again later.", bundle: .module)
-        case .unknownGame: String(localized: "RetroAchievements doesn't know this game.", bundle: .module)
-        case .network(status: nil): String(localized: "Can't reach RetroAchievements. Check your connection and try again.", bundle: .module)
-        case .network: String(localized: "RetroAchievements isn't answering right now. Try again later.", bundle: .module)
-        case .keychain: String(localized: "The sign-in couldn't be kept in the Keychain.", bundle: .module)
-        }
-    }
+    /// The error in the person's language; the site's own words when it gave a reason. Same as `error.message`.
+    public static func message(for error: AchievementsError) -> String { error.message }
 }
 
 public extension AchievementsSignInSection where Footer == AchievementsPasswordNote {

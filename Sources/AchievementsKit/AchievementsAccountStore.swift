@@ -77,21 +77,24 @@ public final class AchievementsAccountStore {
         error = nil
         defer { isSigningIn = false }
         do {
-            let account = try await client.signIn(username: username, password: password)
-            let previous = self.username ?? storage.defaults.string(forKey: storage.usernameKey)
-            try storage.keychain.set(account.token, for: account.username)
-            if let previous, previous != account.username { try? storage.keychain.remove(previous) }
-            storage.defaults.set(account.username, forKey: storage.usernameKey)
-            self.username = account.username
-            hasToken = true
+            try keep(try await client.signIn(username: username, password: password))
         } catch let failure as AchievementsError {
             error = failure
-        } catch is CancellationError {
-            return
         } catch {
-            // The client throws only AchievementsError, so this is the Keychain refusing the token.
-            self.error = .keychain
+            // Cancelled: the client and keep(_:) throw only AchievementsError otherwise.
         }
+    }
+
+    /// Keeps an account whose token came from elsewhere (an older sign-in of the app's own, a snapshot's sample
+    /// account) as if it had just signed in, replacing any other. Throws `AchievementsError.keychain`.
+    public func keep(_ account: AchievementsAccount) throws {
+        let previous = self.username ?? storage.defaults.string(forKey: storage.usernameKey)
+        do { try storage.keychain.set(account.token, for: account.username) } catch { throw AchievementsError.keychain }
+        if let previous, previous != account.username { try? storage.keychain.remove(previous) }
+        storage.defaults.set(account.username, forKey: storage.usernameKey)
+        username = account.username
+        hasToken = true
+        error = nil
     }
 
     /// Asks retroachievements.org whether the kept token still works, as an app does at launch. A token the

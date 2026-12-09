@@ -14,6 +14,9 @@ final class FakeSite: @unchecked Sendable {
 
     init(_ answers: [String: String]) { self.answers = answers }
 
+    func answer(_ name: String, _ body: String) { lock.withLock { answers[name] = body } }
+    func clear() { lock.withLock { requests = [] } }
+
     var transport: RetroAchievementsClient.Transport {
         { request in
             let answer = self.lock.withLock {
