@@ -48,17 +48,26 @@ public final class AchievementsAccountStore {
         didSet { storage.defaults.set(hardcore, forKey: storage.hardcoreKey) }
     }
     public private(set) var isSigningIn = false
+    /// Whether the Keychain holds a token for `username`, kept here so views reading `account` redraw when it changes.
+    private var hasToken = false
     /// Why the last sign-in failed.
     public private(set) var error: AchievementsError?
 
     public init(storage: Storage, client: RetroAchievementsClient) {
         self.storage = storage
         self.client = client
-        username = storage.account?.username
+        let kept = storage.account
+        username = kept?.username
+        hasToken = kept != nil
         hardcore = storage.defaults.bool(forKey: storage.hardcoreKey)
     }
 
-    public var account: AchievementsAccount? { storage.account }
+    /// The signed-in account, built from the observed user name, hardcore choice and token presence, so a
+    /// view reading it redraws on sign-in, sign-out and a hardcore change. Only the token is read from the Keychain.
+    public var account: AchievementsAccount? {
+        guard let username, hasToken, let token = storage.keychain.string(for: username) else { return nil }
+        return AchievementsAccount(username: username, token: token, hardcore: hardcore)
+    }
 
     public func signIn(username: String, password: String) async {
         isSigningIn = true
@@ -69,6 +78,7 @@ public final class AchievementsAccountStore {
             try storage.keychain.set(account.token, for: account.username)
             storage.defaults.set(account.username, forKey: storage.usernameKey)
             self.username = account.username
+            hasToken = true
         } catch let failure as AchievementsError {
             error = failure
         } catch {
@@ -80,6 +90,7 @@ public final class AchievementsAccountStore {
         if let username { try? storage.keychain.remove(username) }
         storage.defaults.removeObject(forKey: storage.usernameKey)
         username = nil
+        hasToken = false
         error = nil
     }
 }

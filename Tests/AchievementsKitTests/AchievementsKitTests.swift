@@ -1,5 +1,6 @@
 import FileKit
 import Foundation
+import Observation
 import Testing
 @testable import AchievementsKit
 import AchievementsKitUI
@@ -124,6 +125,34 @@ let patchJSON = #"""
         let store = AchievementsAccountStore(storage: storage, client: RetroAchievementsClient(userAgent: "T", transport: site.transport))
         await store.signIn(username: "a", password: "b")
         #expect(store.error == .rejected("no answer") && store.username == nil && storage.account == nil)
+    }
+
+    /// Flips when Observation reports a change, as a SwiftUI view would redraw.
+    final class Changed: @unchecked Sendable {
+        private let lock = NSLock()
+        private var flag = false
+        var value: Bool { lock.withLock { flag } }
+        func set() { lock.withLock { flag = true } }
+    }
+
+    func watchAccount(of store: AchievementsAccountStore) -> Changed {
+        let changed = Changed()
+        withObservationTracking { _ = store.account } onChange: { changed.set() }
+        return changed
+    }
+
+    @Test func viewsShowingTheAccountRedrawWhenItChanges() async {
+        let site = FakeSite(["login2": #"{"Success":true,"User":"Player","Token":"abc123"}"#])
+        let store = AchievementsAccountStore(storage: storage(), client: RetroAchievementsClient(userAgent: "T", transport: site.transport))
+        let signedIn = watchAccount(of: store)
+        await store.signIn(username: "player", password: "secret")
+        #expect(signedIn.value && store.account?.username == "Player")
+        let hardcore = watchAccount(of: store)
+        store.hardcore = true
+        #expect(hardcore.value && store.account?.hardcore == true)
+        let signedOut = watchAccount(of: store)
+        store.signOut()
+        #expect(signedOut.value && store.account == nil)
     }
 
     @Test func errorsHaveWords() {
