@@ -51,6 +51,17 @@ let patchJSON = #"""
         #expect(try ROMHash.md5(file: url) == ROMHash.md5(data))
     }
 
+    @Test @MainActor func hashesAFileOffTheMainActorAndStopsWhenCancelled() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let data = Data((0..<3_000_000).map { UInt8($0 % 251) })
+        try data.write(to: url)
+        #expect(try await ROMHash.md5(contentsOf: url) == ROMHash.md5(data))
+        let task = Task { try await ROMHash.md5(contentsOf: url) }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
     @Test func signInSendsLogin2AndKeepsOnlyTheToken() async throws {
         let site = FakeSite(["login2": #"{"Success":true,"User":"Player","Token":"abc123","Score":10}"#])
         let client = RetroAchievementsClient(userAgent: "Test/1.0", transport: site.transport)

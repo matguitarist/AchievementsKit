@@ -1,5 +1,15 @@
 # Fix log
 
+## 2026-12-09 Hashing a ROM from a view held up the window
+
+Symptom: a launcher hashing a ROM from a main-actor model or a view's `.task` paused the window while the file
+was read (the only call, `ROMHash.md5(file:)`, is synchronous).
+Cause: the kit offered only a blocking read, so callers on the main actor ran it there.
+Fix: `ROMHash.md5(contentsOf:)`, `@concurrent`: it runs on the background executor and stops between 1 MiB chunks
+when its task is cancelled. `md5(file:)` stays for code already off the main actor.
+Rule: a kit call that reads a file of unbounded size has an async variant that leaves the caller's actor and
+honours cancellation; the blocking one says so in its comment.
+
 ## 2026-12-09 A second sign-in, and the old token left behind
 
 Symptom: pressing Return in the password field and clicking Sign In sent two `login2` requests; signing in as
