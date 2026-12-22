@@ -16,6 +16,18 @@ Shared by Attic and the Launcher Plus apps.
 
 macOS 14 or later. English and French.
 
+## Add it to an app
+
+SwiftPM (`Package.swift`):
+
+```swift
+.package(url: "https://github.com/matguitarist/AchievementsKit", from: "0.2.1"),
+// core target (no SwiftUI):
+.product(name: "AchievementsKit", package: "AchievementsKit"),
+// app target (SwiftUI, re-exports AchievementsKit):
+.product(name: "AchievementsKitUI", package: "AchievementsKit"),
+```
+
 ```swift
 let client = RetroAchievementsClient(userAgent: RetroAchievementsClient.userAgent(app: "MyApp", version: "1.0"))
 let store = AchievementsAccountStore(storage: .init(keychainService: "com.example.myapp.retroachievements"), client: client)
