@@ -21,7 +21,7 @@ macOS 14 or later. English and French.
 SwiftPM (`Package.swift`):
 
 ```swift
-.package(url: "https://github.com/matguitarist/AchievementsKit", from: "0.2.1"),
+.package(url: "https://github.com/matguitarist/AchievementsKit", from: "0.3.0"),
 // core target (no SwiftUI):
 .product(name: "AchievementsKit", package: "AchievementsKit"),
 // app target (SwiftUI, re-exports AchievementsKit):
