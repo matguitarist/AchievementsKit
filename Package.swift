@@ -13,7 +13,7 @@ let package = Package(
         .library(name: "AchievementsKitUI", targets: ["AchievementsKitUI"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/matguitarist/FileKit", from: "0.4.0"),
+        .package(url: "https://github.com/matguitarist/FileKit", from: "0.5.0"),
     ],
     targets: [
         .target(name: "AchievementsKit", dependencies: ["FileKit"]),
