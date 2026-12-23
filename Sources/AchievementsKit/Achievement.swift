@@ -25,9 +25,12 @@ public struct Achievement: Sendable, Equatable, Identifiable, Codable {
 
     public var isPublished: Bool { flags == Self.published }
 
+    private static let badgeBaseURL = URL(string: "https://media.retroachievements.org/Badge")!
+
     /// The badge in colour, or greyed out while it's locked.
     public func badgeURL(locked: Bool = false) -> URL {
-        URL(string: "https://media.retroachievements.org/Badge/\(badgeName)\(locked ? "_lock" : "").png")!
+        let name = badgeName.isEmpty ? "00000" : badgeName
+        return Self.badgeBaseURL.appending(component: "\(name)\(locked ? "_lock" : "").png")
     }
 }
 
@@ -43,6 +46,12 @@ public struct AchievementSet: Sendable, Equatable, Codable {
         self.title = title
         self.iconURL = iconURL
         self.achievements = achievements
+    }
+
+    /// The game's page on retroachievements.org, or nil for placeholder/sample sets with no ID.
+    public var gameURL: URL? {
+        guard gameID > 0 else { return nil }
+        return URL(string: "https://retroachievements.org/game/\(gameID)")
     }
 }
 

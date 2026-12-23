@@ -4,11 +4,17 @@ import SwiftUI
 /// Settings: sign in to RetroAchievements once. Put it in a `Form`. `footer` says where the app uses the
 /// account; `showsHardcore` only for apps whose games RetroAchievements approved for hardcore.
 public struct AchievementsSignInSection<Footer: View>: View {
+    @Environment(\.locale) private var locale
     @Bindable private var store: AchievementsAccountStore
     private let showsHardcore: Bool
     private let footer: Footer
     @State private var username = ""
     @State private var password = ""
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable {
+        case username, password
+    }
 
     public init(store: AchievementsAccountStore, showsHardcore: Bool = false, @ViewBuilder footer: () -> Footer) {
         self.store = store
@@ -18,12 +24,18 @@ public struct AchievementsSignInSection<Footer: View>: View {
 
     public var body: some View {
         Section {
-            if let user = store.username {
-                LabeledContent(String(localized: "Signed in as", bundle: .module)) {
+            if let account = store.account {
+                LabeledContent {
                     HStack {
-                        Text(user)
-                        Button(String(localized: "Sign Out", bundle: .module)) { store.signOut() }
+                        Text(account.username)
+                        Button {
+                            store.signOut()
+                        } label: {
+                            Text("Sign Out", bundle: .module)
+                        }
                     }
+                } label: {
+                    Text("Signed in as", bundle: .module)
                 }
                 if showsHardcore {
                     Toggle(isOn: $store.hardcore) {
@@ -32,23 +44,43 @@ public struct AchievementsSignInSection<Footer: View>: View {
                     }
                 }
             } else {
-                TextField(String(localized: "User Name", bundle: .module), text: $username)
-                    .textContentType(.username)
-                SecureField(String(localized: "Password", bundle: .module), text: $password)
-                    .textContentType(.password)
-                    .onSubmit(signIn)
+                TextField(text: $username) {
+                    Text("User Name", bundle: .module)
+                }
+                .textContentType(.username)
+                .focused($focusedField, equals: .username)
+                .onSubmit {
+                    if password.isEmpty {
+                        focusedField = .password
+                    } else {
+                        signIn()
+                    }
+                }
+                .onChange(of: username) { store.clearError() }
+
+                SecureField(text: $password) {
+                    Text("Password", bundle: .module)
+                }
+                .textContentType(.password)
+                .focused($focusedField, equals: .password)
+                .onSubmit(signIn)
+                .onChange(of: password) { store.clearError() }
+
                 HStack {
                     if let error = store.error {
-                        Text(Self.message(for: error)).foregroundStyle(.orange).font(.callout)
+                        Text(error.message(locale: locale)).foregroundStyle(.orange).font(.callout)
                     }
                     Spacer()
-                    Link(String(localized: "Create an Account", bundle: .module),
-                         destination: URL(string: "https://retroachievements.org/createaccount.php")!)
+                    Link(destination: URL(string: "https://retroachievements.org/createaccount.php")!) {
+                        Text("Create an Account", bundle: .module)
+                    }
                     if store.isSigningIn {
                         ProgressView().controlSize(.small)
                     } else {
-                        Button(String(localized: "Sign In", bundle: .module), action: signIn)
-                            .disabled(trimmed.isEmpty || password.isEmpty)
+                        Button(action: signIn) {
+                            Text("Sign In", bundle: .module)
+                        }
+                        .disabled(trimmed.isEmpty || password.isEmpty)
                     }
                 }
             }
@@ -65,7 +97,7 @@ public struct AchievementsSignInSection<Footer: View>: View {
         guard !trimmed.isEmpty, !password.isEmpty else { return }
         Task {
             await store.signIn(username: trimmed, password: password)
-            if store.username != nil { password = "" }
+            if store.account != nil { password = "" }
         }
     }
 

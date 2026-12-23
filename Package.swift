@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "AchievementsKit",
     defaultLocalization: "en",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         // The RetroAchievements account, sign-in, ROM hashes, and a game's achievements with the
         // player's unlocks. No SwiftUI.

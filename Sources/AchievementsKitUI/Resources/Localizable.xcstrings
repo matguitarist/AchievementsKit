@@ -2,62 +2,232 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
-    "Signed in as": {
+    "%@ Achievements": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connecté en tant que"
+            "value": "Succès de %@"
           }
         }
       }
     },
-    "Sign Out": {
+    "%lld of %lld achievements · %lld of %lld points": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %#@total@ · %3$lld of %#@points@"
+          },
+          "substitutions": {
+            "points": {
+              "argNum": 4,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg point"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg points"
+                    }
+                  }
+                }
+              }
+            },
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg achievement"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg achievements"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se déconnecter"
+            "value": "%1$lld succès sur %2$lld · %#@points@ sur %4$lld"
+          },
+          "substitutions": {
+            "points": {
+              "argNum": 3,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg point"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg points"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
     },
-    "Hardcore mode": {
+    "%lld of %lld unlocked · %lld of %lld points": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld unlocked · %3$lld of %#@points@"
+          },
+          "substitutions": {
+            "points": {
+              "argNum": 4,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg point"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg points"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mode hardcore"
+            "value": "%#@unlocked@ sur %2$lld · %#@points@ sur %4$lld"
+          },
+          "substitutions": {
+            "points": {
+              "argNum": 3,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg point"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg points"
+                    }
+                  }
+                }
+              }
+            },
+            "unlocked": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg débloqué"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg débloqués"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
     },
-    "No save states, rewind, cheats or slow motion, for full points and the leaderboards.": {
+    "%lld pts": {
       "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pts"
+                }
+              }
+            }
+          }
+        },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sans sauvegardes instantanées, retour arrière, triches ni ralenti, pour tous les points et les classements."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pts"
+                }
+              }
+            }
           }
         }
       }
     },
-    "User Name": {
+    "Achievements unavailable": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nom d’utilisateur"
+            "value": "Succès indisponibles"
           }
         }
       }
     },
-    "Password": {
+    "Can't reach RetroAchievements. Check your connection and try again.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mot de passe"
+            "value": "Impossible de joindre RetroAchievements. Vérifiez votre connexion et réessayez."
           }
         }
       }
@@ -72,12 +242,72 @@
         }
       }
     },
-    "Sign In": {
+    "Done": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se connecter"
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Hardcore mode": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode hardcore"
+          }
+        }
+      }
+    },
+    "Loading achievements…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chargement des succès…"
+          }
+        }
+      }
+    },
+    "Locked": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verrouillé"
+          }
+        }
+      }
+    },
+    "No save states, rewind, cheats or slow motion, for full points and the leaderboards.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sans sauvegardes instantanées, retour arrière, triches ni ralenti, pour tous les points et les classements."
+          }
+        }
+      }
+    },
+    "Password": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mot de passe"
+          }
+        }
+      }
+    },
+    "Refresh achievements": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiser les succès"
           }
         }
       }
@@ -112,52 +342,12 @@
         }
       }
     },
-    "Your password is only sent to retroachievements.org to sign in; the sign-in token it gives back is kept in the Keychain.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Votre mot de passe n’est envoyé qu’à retroachievements.org pour la connexion ; le jeton qu’il renvoie est gardé dans le trousseau."
-          }
-        }
-      }
-    },
-    "Can't reach RetroAchievements. Check your connection and try again.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible de joindre RetroAchievements. Vérifiez votre connexion et réessayez."
-          }
-        }
-      }
-    },
     "RetroAchievements isn't answering right now. Try again later.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "RetroAchievements ne répond pas pour le moment. Réessayez plus tard."
-          }
-        }
-      }
-    },
-    "The sign-in couldn't be kept in the Keychain.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La connexion n’a pas pu être gardée dans le trousseau."
-          }
-        }
-      }
-    },
-    "%@ Achievements": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Succès de %@"
           }
         }
       }
@@ -172,62 +362,42 @@
         }
       }
     },
-    "%lld of %lld achievements · %lld of %lld points": {
+    "Sign In": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld succès sur %2$lld · %3$lld points sur %4$lld"
+            "value": "Se connecter"
           }
         }
       }
     },
-    "%lld of %lld unlocked · %lld of %lld points": {
+    "Sign Out": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld débloqués sur %2$lld · %3$lld points sur %4$lld"
+            "value": "Se déconnecter"
           }
         }
       }
     },
-    "%lld pts": {
+    "Signed in as": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld pts"
+            "value": "Connecté en tant que"
           }
         }
       }
     },
-    "Loading achievements…": {
+    "The sign-in couldn't be kept in the Keychain.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chargement des succès…"
-          }
-        }
-      }
-    },
-    "Achievements unavailable": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Succès indisponibles"
-          }
-        }
-      }
-    },
-    "Done": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OK"
+            "value": "La connexion n’a pas pu être gardée dans le trousseau."
           }
         }
       }
@@ -242,12 +412,32 @@
         }
       }
     },
-    "Locked": {
+    "User Name": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verrouillé"
+            "value": "Nom d’utilisateur"
+          }
+        }
+      }
+    },
+    "View on RetroAchievements": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir sur RetroAchievements"
+          }
+        }
+      }
+    },
+    "Your password is only sent to retroachievements.org to sign in; the sign-in token it gives back is kept in the Keychain.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre mot de passe n’est envoyé qu’à retroachievements.org pour la connexion ; le jeton qu’il renvoie est gardé dans le trousseau."
           }
         }
       }

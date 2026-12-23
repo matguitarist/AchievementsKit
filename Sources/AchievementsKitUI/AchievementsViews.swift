@@ -1,4 +1,9 @@
 import SwiftUI
+#if canImport(AppKit)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 
 /// The words around a game's achievements. The kit says the rest in English and French; the app gives the
 /// game's name and, if it likes, its own title, help and note (already in the person's language).
@@ -19,37 +24,40 @@ public struct AchievementsWords {
         self.help = help
     }
 
-    var sheetTitle: String { title ?? String(localized: "\(gameName) Achievements", bundle: .module) }
-    var rowHelp: String { help ?? String(localized: "Show \(gameName)'s achievements on RetroAchievements", bundle: .module) }
-
-    static func summary(_ progress: AchievementProgress) -> String {
-        String(localized: "\(progress.unlockedCount) of \(progress.published.count) achievements · \(progress.unlockedPoints) of \(progress.points) points",
-               bundle: .module)
+    var sheetTitleText: Text {
+        if let title { Text(title) } else { Text("\(gameName) Achievements", bundle: .module) }
     }
 
-    static func unlockedSummary(_ progress: AchievementProgress) -> String {
-        String(localized: "\(progress.unlockedCount) of \(progress.published.count) unlocked · \(progress.unlockedPoints) of \(progress.points) points",
-               bundle: .module)
+    var rowHelpText: Text {
+        if let help { Text(help) } else { Text("Show \(gameName)'s achievements on RetroAchievements", bundle: .module) }
     }
 
-    static func points(_ points: Int) -> String { String(localized: "\(points) pts", bundle: .module) }
-    static var loading: String { String(localized: "Loading achievements…", bundle: .module) }
-    static var unavailable: String { String(localized: "Achievements unavailable", bundle: .module) }
-    static var done: String { String(localized: "Done", bundle: .module) }
-    static var unlocked: String { String(localized: "Unlocked", bundle: .module) }
-    static var locked: String { String(localized: "Locked", bundle: .module) }
+    static func summaryText(_ progress: AchievementProgress) -> Text {
+        Text("\(progress.unlockedCount) of \(progress.published.count) achievements · \(progress.unlockedPoints) of \(progress.points) points",
+             bundle: .module)
+    }
+
+    static func unlockedSummaryText(_ progress: AchievementProgress) -> Text {
+        Text("\(progress.unlockedCount) of \(progress.published.count) unlocked · \(progress.unlockedPoints) of \(progress.points) points",
+             bundle: .module)
+    }
+
+    static func pointsText(_ points: Int) -> Text {
+        Text("\(points) pts", bundle: .module)
+    }
 
     /// Every catalog key these views use, for the test that each has its French.
     static let catalogKeys = [
         "%@ Achievements", "Show %@'s achievements on RetroAchievements",
         "%lld of %lld achievements · %lld of %lld points", "%lld of %lld unlocked · %lld of %lld points", "%lld pts",
         "Loading achievements…", "Achievements unavailable", "Done", "Unlocked", "Locked",
+        "Refresh achievements", "View on RetroAchievements",
     ]
 }
 
 /// The app's art and measures. The defaults are the Launcher Plus apps' (their Space and Radius tokens).
-public struct AchievementsAppearance {
-    public struct Spacing {
+public struct AchievementsAppearance: Sendable {
+    public struct Spacing: Sendable {
         public var xs: CGFloat = 4, sm: CGFloat = 8, md: CGFloat = 12, lg: CGFloat = 16
         public init() {}
     }
@@ -68,7 +76,7 @@ public struct AchievementsAppearance {
     /// False in test runs: badges are never fetched from media.retroachievements.org.
     public var loadsBadges = true
     /// The app's own art where no badge is drawn (loading, a test run), instead of the symbol on grey.
-    public var placeholder: ((Achievement, _ unlocked: Bool) -> AnyView)?
+    public var placeholder: (@Sendable (Achievement, _ unlocked: Bool) -> AnyView)?
 
     public init() {}
     public static var standard: AchievementsAppearance { AchievementsAppearance() }
@@ -76,16 +84,43 @@ public struct AchievementsAppearance {
 
 public extension AchievementsError {
     /// The error in the person's language; the site's own words when it gave a reason.
-    var message: String {
-        switch self {
+    var message: String { message(locale: .current) }
+
+    /// The error in the given locale; the site's own words when it gave a reason.
+    func message(locale: Locale) -> String {
+        let bundle = Bundle.module.localizedBundle(for: locale)
+        return switch self {
         case .rejected(let reason) where !reason.isEmpty: reason
-        case .rejected: String(localized: "RetroAchievements didn't accept that sign-in.", bundle: .module)
-        case .unreadable: String(localized: "RetroAchievements didn't answer as expected. Try again later.", bundle: .module)
-        case .unknownGame: String(localized: "RetroAchievements doesn't know this game.", bundle: .module)
-        case .network(status: nil): String(localized: "Can't reach RetroAchievements. Check your connection and try again.", bundle: .module)
-        case .network: String(localized: "RetroAchievements isn't answering right now. Try again later.", bundle: .module)
-        case .keychain: String(localized: "The sign-in couldn't be kept in the Keychain.", bundle: .module)
+        case .rejected: String(localized: "RetroAchievements didn't accept that sign-in.", bundle: bundle, locale: locale)
+        case .unreadable: String(localized: "RetroAchievements didn't answer as expected. Try again later.", bundle: bundle, locale: locale)
+        case .unknownGame: String(localized: "RetroAchievements doesn't know this game.", bundle: bundle, locale: locale)
+        case .network(status: nil): String(localized: "Can't reach RetroAchievements. Check your connection and try again.", bundle: bundle, locale: locale)
+        case .network: String(localized: "RetroAchievements isn't answering right now. Try again later.", bundle: bundle, locale: locale)
+        case .keychain: String(localized: "The sign-in couldn't be kept in the Keychain.", bundle: bundle, locale: locale)
         }
+    }
+}
+
+extension Bundle {
+    func localizedBundle(for locale: Locale) -> Bundle {
+        let preferred = Bundle.preferredLocalizations(from: localizations, forPreferences: [locale.identifier])
+        for code in preferred {
+            if let url = url(forResource: code, withExtension: "lproj"), let bundle = Bundle(url: url) {
+                return bundle
+            }
+        }
+        return self
+    }
+}
+
+private struct AchievementsUserAgentKey: EnvironmentKey {
+    static let defaultValue = "AchievementsKit/\(RetroAchievementsClient.kitVersion)"
+}
+
+private extension EnvironmentValues {
+    var achievementsUserAgent: String {
+        get { self[AchievementsUserAgentKey.self] }
+        set { self[AchievementsUserAgentKey.self] = newValue }
     }
 }
 
@@ -93,6 +128,7 @@ public extension AchievementsError {
 /// then "Achievements unavailable" with the reason in its help. Nothing while signed out. Reads the game
 /// when it appears and when the account changes.
 public struct AchievementsSummaryRow<Key: Hashable>: View {
+    @Environment(\.locale) private var locale
     private let library: AchievementsLibrary<Key>
     private let key: Key
     private let words: AchievementsWords
@@ -117,19 +153,27 @@ public struct AchievementsSummaryRow<Key: Hashable>: View {
                 Button {
                     library.shown = key
                 } label: {
-                    Label(AchievementsWords.summary(progress), systemImage: appearance.symbol)
+                    Label {
+                        AchievementsWords.summaryText(progress)
+                    } icon: {
+                        Image(systemName: appearance.symbol)
+                    }
                 }
                 .buttonStyle(.borderless)
-                .help(words.rowHelp)
+                .help(words.rowHelpText)
             } else if library.loading.contains(key) {
                 HStack(spacing: appearance.spacing.sm) {
                     ProgressView().controlSize(.small)
-                    Text(AchievementsWords.loading).foregroundStyle(.secondary)
+                    Text("Loading achievements…", bundle: .module).foregroundStyle(.secondary)
                 }
             } else if let failure = library.failure[key] {
-                Label(AchievementsWords.unavailable, systemImage: appearance.unavailableSymbol)
-                    .foregroundStyle(.secondary)
-                    .help(failure.message)
+                Label {
+                    Text("Achievements unavailable", bundle: .module)
+                } icon: {
+                    Image(systemName: appearance.unavailableSymbol)
+                }
+                .foregroundStyle(.secondary)
+                .help(failure.message(locale: locale))
             }
         }
         .font(.callout)
@@ -139,9 +183,10 @@ public struct AchievementsSummaryRow<Key: Hashable>: View {
     }
 }
 
-/// A game's achievements, unlocked first, with their badges, and a Done button.
+/// A game's achievements, unlocked first, with their badges, a refresh control, RetroAchievements link, and Done.
 public struct AchievementsSheet<Key: Hashable>: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     private let library: AchievementsLibrary<Key>
     private let key: Key
     private let words: AchievementsWords
@@ -156,31 +201,92 @@ public struct AchievementsSheet<Key: Hashable>: View {
 
     public var body: some View {
         let space = appearance.spacing
+        let isLoading = library.loading.contains(key)
         VStack(alignment: .leading, spacing: 0) {
-            if let progress = library.progress[key] {
+            HStack(alignment: .top, spacing: space.md) {
                 VStack(alignment: .leading, spacing: space.xs) {
-                    Text(words.sheetTitle).font(.title2.bold())
-                    Text(AchievementsWords.unlockedSummary(progress)).foregroundStyle(.secondary)
+                    words.sheetTitleText.font(.title2.bold())
+                    if let progress = library.progress[key] {
+                        AchievementsWords.unlockedSummaryText(progress).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: space.md)
+                if library.fetches {
+                    if isLoading {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button {
+                            Task { await library.refresh(key, force: true) }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .buttonStyle(.borderless)
+                        .help(Text("Refresh achievements", bundle: .module))
+                        .accessibilityLabel(Text("Refresh achievements", bundle: .module))
+                    }
+                }
+            }
+            .padding(space.lg)
+
+            Divider()
+
+            if let progress = library.progress[key] {
+                AchievementsList(progress: progress, appearance: appearance)
+                    .environment(\.achievementsUserAgent, library.store.client.userAgent)
+            } else if isLoading {
+                VStack(spacing: space.sm) {
+                    ProgressView()
+                    Text("Loading achievements…", bundle: .module).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let failure = library.failure[key] {
+                VStack(spacing: space.sm) {
+                    Label {
+                        Text("Achievements unavailable", bundle: .module)
+                    } icon: {
+                        Image(systemName: appearance.unavailableSymbol)
+                    }
+                    .font(.headline)
+                    Text(failure.message(locale: locale))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
                 .padding(space.lg)
-                Divider()
-                AchievementsList(progress: progress, appearance: appearance)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Spacer(minLength: 0)
             }
+
             Divider()
-            HStack {
+
+            HStack(spacing: space.md) {
                 if let note = words.note {
                     Text(note)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: space.lg)
-                Button(AchievementsWords.done) { dismiss() }
-                    .keyboardShortcut(.defaultAction)
+                Spacer(minLength: space.md)
+                if let gameURL = library.progress[key]?.game.gameURL {
+                    Link(destination: gameURL) {
+                        Text("View on RetroAchievements", bundle: .module)
+                    }
+                }
+                Button {
+                    dismiss()
+                } label: {
+                    Text("Done", bundle: .module)
+                }
+                .keyboardShortcut(.defaultAction)
             }
             .padding(space.lg)
         }
+        #if os(macOS)
         .frame(width: appearance.sheetSize.width, height: appearance.sheetSize.height)
+        #else
+        .frame(idealWidth: appearance.sheetSize.width, idealHeight: appearance.sheetSize.height)
+        #endif
     }
 }
 
@@ -191,6 +297,11 @@ public extension View {
         sheet(isPresented: Binding(get: { library.shown != nil }, set: { if !$0 { library.shown = nil } })) {
             if let key = library.shown {
                 AchievementsSheet(library: library, key: key, words: words(key), appearance: appearance)
+            }
+        }
+        .onChange(of: library.store.username) {
+            if library.store.account == nil {
+                library.shown = nil
             }
         }
     }
@@ -216,6 +327,7 @@ public struct AchievementsList: View {
 
 /// One achievement: its badge, title, description and points; locked ones dimmed.
 public struct AchievementLine: View {
+    @Environment(\.achievementsUserAgent) private var userAgent
     private let achievement: Achievement
     private let unlocked: Bool
     private let appearance: AchievementsAppearance
@@ -241,22 +353,20 @@ public struct AchievementLine: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: space.md)
-            Text(AchievementsWords.points(achievement.points))
+            AchievementsWords.pointsText(achievement.points)
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, space.xs)
         .opacity(unlocked ? 1 : appearance.lockedOpacity)
         .accessibilityElement(children: .combine)
-        .accessibilityValue(Text(unlocked ? AchievementsWords.unlocked : AchievementsWords.locked))
+        .accessibilityValue(unlocked ? Text("Unlocked", bundle: .module) : Text("Locked", bundle: .module))
     }
 
     /// The badge from media.retroachievements.org, greyed while locked; the placeholder when badges aren't loaded.
     @ViewBuilder private var badge: some View {
         if appearance.loadsBadges {
-            AsyncImage(url: achievement.badgeURL(locked: !unlocked)) { image in
-                image.resizable().interpolation(.none)
-            } placeholder: {
+            BadgeImageView(url: achievement.badgeURL(locked: !unlocked), userAgent: userAgent) {
                 placeholder
             }
         } else {
@@ -273,5 +383,93 @@ public struct AchievementLine: View {
                 Image(systemName: unlocked ? appearance.unlockedSymbol : appearance.lockedSymbol).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+// MARK: - Badge Image Loader & Cache
+
+#if canImport(AppKit)
+typealias PlatformBadgeImage = NSImage
+#elseif canImport(UIKit)
+typealias PlatformBadgeImage = UIImage
+#endif
+
+final class BadgeImageLoader: @unchecked Sendable {
+    static let shared = BadgeImageLoader()
+
+    private let memoryCache = NSCache<NSURL, PlatformBadgeImage>()
+    private let transport: @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
+    init(transport: (@Sendable (URLRequest) async throws -> (Data, URLResponse))? = nil) {
+        memoryCache.countLimit = 256
+        if let transport {
+            self.transport = transport
+        } else {
+            let configuration = URLSessionConfiguration.default
+            configuration.urlCache = URLCache(memoryCapacity: 8 * 1024 * 1024, diskCapacity: 32 * 1024 * 1024)
+            configuration.requestCachePolicy = .returnCacheDataElseLoad
+            let session = URLSession(configuration: configuration)
+            self.transport = { request in try await session.data(for: request) }
+        }
+    }
+
+    func cachedImage(for url: URL) -> PlatformBadgeImage? {
+        memoryCache.object(forKey: url as NSURL)
+    }
+
+    func loadImage(from url: URL, userAgent: String) async -> PlatformBadgeImage? {
+        if let cached = cachedImage(for: url) { return cached }
+        var request = URLRequest(url: url)
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.cachePolicy = .returnCacheDataElseLoad
+        do {
+            let (data, response) = try await transport(request)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                return nil
+            }
+            let image: PlatformBadgeImage? = await Task.detached { PlatformBadgeImage(data: data) }.value
+            if let image {
+                memoryCache.setObject(image, forKey: url as NSURL)
+            }
+            return image
+        } catch {
+            return nil
+        }
+    }
+}
+
+private struct BadgeImageView<Placeholder: View>: View {
+    let url: URL
+    let userAgent: String
+    @ViewBuilder let placeholder: () -> Placeholder
+    @State private var loadedImage: PlatformBadgeImage?
+
+    private struct LoadKey: Equatable {
+        let url: URL
+        let userAgent: String
+    }
+
+    var body: some View {
+        let image = loadedImage ?? BadgeImageLoader.shared.cachedImage(for: url)
+        Group {
+            if let image {
+                platformImage(image)
+                    .resizable()
+                    .interpolation(.none)
+            } else {
+                placeholder()
+            }
+        }
+        .task(id: LoadKey(url: url, userAgent: userAgent)) {
+            loadedImage = await BadgeImageLoader.shared.loadImage(from: url, userAgent: userAgent)
+        }
+    }
+
+    private func platformImage(_ image: PlatformBadgeImage) -> Image {
+        #if canImport(AppKit)
+        Image(nsImage: image)
+        #elseif canImport(UIKit)
+        Image(uiImage: image)
+        #endif
     }
 }

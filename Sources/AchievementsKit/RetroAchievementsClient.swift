@@ -27,11 +27,15 @@ public struct RetroAchievementsClient: Sendable {
     public let userAgent: String
     public var endpoint = URL(string: "https://retroachievements.org/dorequest.php")!
     private let transport: HTTPTransport
+    private let maxRetries: Int
+    private let sleep: @Sendable (TimeInterval) async throws -> Void
 
-    /// `userAgent` is "App/1.2.3 (macOS 26.2)"; see `userAgent(app:version:)`. With no `transport`, requests go
-    /// through `URLSession.shared` and the HTTP status is checked.
+    /// `userAgent` is "App/1.2.3 (macOS 26.2) AchievementsKit/0.1"; see `userAgent(app:version:)`. With no `transport`,
+    /// requests go through `URLSession.shared` and the HTTP status is checked.
     public init(userAgent: String, transport: Transport? = nil) {
         self.userAgent = userAgent
+        self.maxRetries = 2
+        self.sleep = { try await Task.sleep(for: .seconds($0)) }
         if let transport {
             self.transport = { request in (try await transport(request), URLResponse()) }
         } else {
@@ -41,14 +45,30 @@ public struct RetroAchievementsClient: Sendable {
 
     /// A transport that also returns the response, so its HTTP status is checked (tests, a custom URLSession).
     public init(userAgent: String, httpTransport: @escaping HTTPTransport) {
+        self.init(userAgent: userAgent, maxRetries: 2, httpTransport: httpTransport)
+    }
+
+    package init(
+        userAgent: String,
+        maxRetries: Int = 2,
+        sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
+        httpTransport: @escaping HTTPTransport
+    ) {
         self.userAgent = userAgent
+        self.maxRetries = max(0, maxRetries)
+        self.sleep = sleep
         self.transport = httpTransport
     }
 
-    /// "App/1.2.3 (macOS 26.2) AchievementsKit/0.1": the app, its version and the system, then this kit.
+    /// "App/1.2.3 (macOS 26.2) AchievementsKit/0.1" (or iOS): the app, its version and the system, then this kit.
     public static func userAgent(app: String, version: String) -> String {
         let os = ProcessInfo.processInfo.operatingSystemVersion
-        return "\(app)/\(version) (macOS \(os.majorVersion).\(os.minorVersion)) AchievementsKit/\(kitVersion)"
+        #if os(iOS)
+        let system = "iOS"
+        #else
+        let system = "macOS"
+        #endif
+        return "\(app)/\(version) (\(system) \(os.majorVersion).\(os.minorVersion)) AchievementsKit/\(kitVersion)"
     }
 
     public static let kitVersion = "0.1"
@@ -69,8 +89,9 @@ public struct RetroAchievementsClient: Sendable {
         let _: Response = try await send(["r": "login2", "u": account.username, "t": account.token])
     }
 
-    /// The game a ROM hash belongs to (`gameid`); `AchievementsError.unknownGame` when none.
+    /// The game a ROM hash belongs to (`gameid`); `AchievementsError.unknownGame` when none or when `hash` is empty/invalid.
     public func gameID(hash: String) async throws -> Int {
+        guard Self.isValidHash(hash) else { throw AchievementsError.unknownGame }
         struct Response: Decodable { let GameID: Int? }
         let response: Response = try await send(["r": "gameid", "m": hash])
         guard let id = response.GameID, id > 0 else { throw AchievementsError.unknownGame }
@@ -128,27 +149,94 @@ public struct RetroAchievementsClient: Sendable {
         return request
     }
 
-    private struct Status: Decodable { let Success: Bool?; let Error: String? }
+    private struct Envelope<Payload: Decodable>: Decodable {
+        let Success: Bool?
+        let Error: String?
+        let payload: Payload?
+
+        private enum CodingKeys: String, CodingKey {
+            case Success, Error
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            Success = try container.decodeIfPresent(Bool.self, forKey: .Success)
+            Error = try container.decodeIfPresent(String.self, forKey: .Error)
+            if Success == true {
+                payload = try Payload(from: decoder)
+            } else {
+                payload = nil
+            }
+        }
+    }
+
+    private static func isValidHash(_ hash: String) -> Bool {
+        guard !hash.isEmpty else { return false }
+        return hash.unicodeScalars.allSatisfy {
+            ($0.value >= 0x30 && $0.value <= 0x39) ||
+            ($0.value >= 0x41 && $0.value <= 0x5A) ||
+            ($0.value >= 0x61 && $0.value <= 0x7A) ||
+            $0.value == 0x2D ||
+            $0.value == 0x5F
+        }
+    }
+
+    private static func retryDelay(for response: HTTPURLResponse, attempt: Int) -> TimeInterval {
+        if let raw = response.value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty {
+            if let seconds = TimeInterval(raw), seconds.isFinite {
+                return min(max(0, seconds), 30)
+            }
+            if let date = parseHTTPDate(raw) {
+                return min(max(0, date.timeIntervalSinceNow), 30)
+            }
+        }
+        return 0.25 * pow(2.0, Double(attempt))
+    }
+
+    private static func parseHTTPDate(_ value: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        for format in ["EEE, dd MMM yyyy HH:mm:ss zzz", "EEEE, dd-MMM-yy HH:mm:ss zzz", "EEE MMM d HH:mm:ss yyyy"] {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: value) { return date }
+        }
+        return nil
+    }
 
     /// Throws only `AchievementsError`, or `CancellationError` when the task was cancelled.
     private func send<Response: Decodable>(_ fields: [String: String]) async throws -> Response {
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await transport(request(fields))
-        } catch let error as AchievementsError {
-            throw error
-        } catch {
-            if Task.isCancelled || error is CancellationError { throw CancellationError() }
-            throw AchievementsError.network(status: nil)
+        for attempt in 0...maxRetries {
+            let data: Data
+            let response: URLResponse
+            do {
+                (data, response) = try await transport(request(fields))
+            } catch let error as AchievementsError {
+                throw error
+            } catch {
+                if Task.isCancelled || error is CancellationError { throw CancellationError() }
+                throw AchievementsError.network(status: nil)
+            }
+
+            let envelope = try? JSONDecoder().decode(Envelope<Response>.self, from: data)
+            // As rcheevos does, a refusal in the body counts whatever the HTTP status (the site answers 401 or 403 with one).
+            if envelope?.Success == false {
+                throw AchievementsError.rejected(envelope?.Error ?? "")
+            }
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                if (http.statusCode == 429 || (500...599).contains(http.statusCode)), attempt < maxRetries {
+                    try Task.checkCancellation()
+                    try await sleep(Self.retryDelay(for: http, attempt: attempt))
+                    continue
+                }
+                throw AchievementsError.network(status: http.statusCode)
+            }
+            guard let envelope, envelope.Success == true, let payload = envelope.payload else {
+                throw AchievementsError.unreadable
+            }
+            return payload
         }
-        let status = try? JSONDecoder().decode(Status.self, from: data)
-        // As rcheevos does, a refusal in the body counts whatever the HTTP status (the site answers 401 or 403 with one).
-        if status?.Success == false { throw AchievementsError.rejected(status?.Error ?? "") }
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw AchievementsError.network(status: http.statusCode)
-        }
-        guard status != nil else { throw AchievementsError.unreadable }
-        do { return try JSONDecoder().decode(Response.self, from: data) } catch { throw AchievementsError.unreadable }
+        throw AchievementsError.unreadable
     }
 }

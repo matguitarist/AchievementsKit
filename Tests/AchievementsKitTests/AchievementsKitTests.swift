@@ -65,6 +65,57 @@ let patchJSON = #"""
         await #expect(throws: CancellationError.self) { try await task.value }
     }
 
+    @Test func multiConsoleROMHashesMatchRcheevosRules() async throws {
+        let payload = Data((0..<16_384).map { UInt8($0 % 251) })
+        let expectedPayloadMD5 = ROMHash.md5(payload)
+
+        // NES: 16-byte iNES header ("NES\x1a") and fwNES ("FDS\x1a") skipped; headerless hashed whole.
+        var ines = Data([0x4E, 0x45, 0x53, 0x1A]) + Data(repeating: 0xAA, count: 12) + payload
+        let fds = Data([0x46, 0x44, 0x53, 0x1A]) + Data(repeating: 0xBB, count: 12) + payload
+        #expect(ROMHash.nes(ines) == expectedPayloadMD5)
+        #expect(ROMHash.nes(fds) == expectedPayloadMD5)
+        #expect(ROMHash.nes(payload) == expectedPayloadMD5)
+        let nesURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: nesURL) }
+        try ines.write(to: nesURL)
+        #expect(try ROMHash.nes(file: nesURL) == expectedPayloadMD5)
+        #expect(try await ROMHash.nes(contentsOf: nesURL) == expectedPayloadMD5)
+        ines.removeAll()
+
+        // SNES: 512-byte copier header skipped when size % 1024 == 512.
+        let snesHeadered = Data(repeating: 0x55, count: 512) + payload
+        #expect(ROMHash.snes(snesHeadered) == expectedPayloadMD5)
+        #expect(ROMHash.snes(payload) == expectedPayloadMD5)
+        let snesURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: snesURL) }
+        try snesHeadered.write(to: snesURL)
+        #expect(try ROMHash.snes(file: snesURL) == expectedPayloadMD5)
+        #expect(try await ROMHash.snes(contentsOf: snesURL) == expectedPayloadMD5)
+
+        // N64: .z64 (big-endian), .v64 (16-bit byte-swapped), .n64 (32-bit little-endian) produce identical hashes.
+        let z64Body = Data((0..<1_100_000).map { UInt8($0 % 253) })
+        let z64 = Data([0x80, 0x37, 0x12, 0x40]) + z64Body
+        var v64Bytes = [UInt8](z64)
+        for i in stride(from: 0, to: v64Bytes.count - 1, by: 2) { v64Bytes.swapAt(i, i + 1) }
+        let v64 = Data(v64Bytes)
+        var n64Bytes = [UInt8](z64)
+        for i in stride(from: 0, to: n64Bytes.count - 3, by: 4) {
+            n64Bytes.swapAt(i, i + 3)
+            n64Bytes.swapAt(i + 1, i + 2)
+        }
+        let n64 = Data(n64Bytes)
+        let expectedN64 = ROMHash.md5(z64)
+        #expect(ROMHash.n64(z64) == expectedN64)
+        #expect(ROMHash.n64(v64) == expectedN64)
+        #expect(ROMHash.n64(n64) == expectedN64)
+
+        let n64URL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: n64URL) }
+        try n64.write(to: n64URL)
+        #expect(try ROMHash.n64(file: n64URL) == expectedN64)
+        #expect(try await ROMHash.n64(contentsOf: n64URL) == expectedN64)
+    }
+
     @Test func signInSendsLogin2AndKeepsOnlyTheToken() async throws {
         let site = FakeSite(["login2": #"{"Success":true,"User":"Player","Token":"abc123","Score":10}"#])
         let client = RetroAchievementsClient(userAgent: "Test/1.0", transport: site.transport)
@@ -133,6 +184,85 @@ let patchJSON = #"""
         await #expect(throws: AchievementsError.unknownGame) { try await client.gameID(hash: "00") }
     }
 
+    @Test func invalidOrEmptyHashesDoNotHitTheNetwork() async {
+        let site = FakeSite(["gameid": #"{"Success":true,"GameID":1234}"#])
+        let client = RetroAchievementsClient(userAgent: "Test/1.0", transport: site.transport)
+        for badHash in ["", "   ", "bad hash", "dead\nbeef", "../secret"] {
+            await #expect(throws: AchievementsError.unknownGame) { try await client.gameID(hash: badHash) }
+        }
+        #expect(site.sent.isEmpty)
+    }
+
+    @Test func responsesRequireSuccessTrue() async {
+        for body in ["{}", #"{"Maintenance":true}"#, #"{"Success":null}"#, #"{"Success":"true"}"#] {
+            let client = RetroAchievementsClient(userAgent: "T", transport: { _ in Data(body.utf8) })
+            await #expect(throws: AchievementsError.unreadable) { try await client.verify(account) }
+            await #expect(throws: AchievementsError.unreadable) { try await client.unlocks(gameID: 1, account: account) }
+            await #expect(throws: AchievementsError.unreadable) { try await client.gameID(hash: "deadbeef") }
+            await #expect(throws: AchievementsError.unreadable) { try await client.signIn(username: "u", password: "p") }
+            await #expect(throws: AchievementsError.unreadable) { try await client.achievementSet(gameID: 1, account: account) }
+        }
+    }
+
+    @Test func retries429And5xxWithRetryAfterAndStopsOnRefusal() async throws {
+        final class State: @unchecked Sendable {
+            private let lock = NSLock()
+            var attempts = 0
+            var sleeps: [TimeInterval] = []
+        }
+
+        // 429 with Retry-After: 2, then 503 with no header, then 200.
+        let state = State()
+        let client = RetroAchievementsClient(
+            userAgent: "T",
+            maxRetries: 2,
+            sleep: { delay in state.sleeps.append(delay) },
+            httpTransport: { request in
+                let attempt = state.attempts
+                state.attempts += 1
+                if attempt == 0 {
+                    let response = HTTPURLResponse(url: request.url!, statusCode: 429, httpVersion: nil, headerFields: ["Retry-After": "2"])!
+                    return (Data("rate limited".utf8), response)
+                } else if attempt == 1 {
+                    let response = HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!
+                    return (Data("unavailable".utf8), response)
+                }
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (Data(#"{"Success":true,"GameID":42}"#.utf8), response)
+            }
+        )
+        let id = try await client.gameID(hash: "deadbeef")
+        #expect(id == 42)
+        #expect(state.attempts == 3)
+        #expect(state.sleeps == [2.0, 0.5])
+
+        // Refusal in body on 503 is never retried.
+        let refusalState = State()
+        let refusing = RetroAchievementsClient(
+            userAgent: "T",
+            maxRetries: 2,
+            sleep: { delay in refusalState.sleeps.append(delay) },
+            httpTransport: { request in
+                refusalState.attempts += 1
+                let response = HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!
+                return (Data(#"{"Success":false,"Error":"Account suspended"}"#.utf8), response)
+            }
+        )
+        await #expect(throws: AchievementsError.rejected("Account suspended")) {
+            try await refusing.verify(account)
+        }
+        #expect(refusalState.attempts == 1 && refusalState.sleeps.isEmpty)
+    }
+
+    @Test func badgeURLSafelyEncodesAndGameURLGuardsID() {
+        let weird = Achievement(id: 1, title: "T", description: "D", points: 5, badgeName: "my badge#1")
+        #expect(weird.badgeURL().absoluteString == "https://media.retroachievements.org/Badge/my%20badge%231.png")
+        let empty = Achievement(id: 2, title: "T", description: "D", points: 5, badgeName: "")
+        #expect(empty.badgeURL(locked: true).absoluteString == "https://media.retroachievements.org/Badge/00000_lock.png")
+        #expect(AchievementSet(gameID: 0, title: "Sample", iconURL: nil, achievements: []).gameURL == nil)
+        #expect(AchievementSet(gameID: 1234, title: "Game", iconURL: nil, achievements: []).gameURL?.absoluteString == "https://retroachievements.org/game/1234")
+    }
+
     @Test func theUserAgentNamesAppSystemAndKit() {
         let agent = RetroAchievementsClient.userAgent(app: "Sample", version: "1.2.3")
         #expect(agent.hasPrefix("Sample/1.2.3 (macOS ") && agent.hasSuffix(" AchievementsKit/\(RetroAchievementsClient.kitVersion)"))
@@ -157,6 +287,33 @@ let patchJSON = #"""
         #expect(AchievementsAccountStore(storage: storage, client: store.client).username == "Player")
         store.signOut()
         #expect(store.account == nil && storage.keychain.string(for: "Player") == nil)
+    }
+
+    @Test func keepUpdatesAndPersistsHardcoreAndCachesTokenInMemory() throws {
+        let storage = storage()
+        let store = AchievementsAccountStore(storage: storage, client: RetroAchievementsClient(userAgent: "T", transport: FakeSite([:]).transport))
+        try store.keep(AchievementsAccount(username: "Player", token: "tok", hardcore: true))
+        #expect(store.hardcore == true)
+        #expect(storage.defaults.bool(forKey: storage.hardcoreKey) == true)
+        #expect(store.account == AchievementsAccount(username: "Player", token: "tok", hardcore: true))
+
+        // Cached in memory: removing directly from keychain doesn't hit IPC on reads of `store.account`.
+        try storage.keychain.remove("Player")
+        #expect(store.account == AchievementsAccount(username: "Player", token: "tok", hardcore: true))
+
+        // A newly created store over the same defaults reads hardcore: true.
+        try storage.keychain.set("tok", for: "Player")
+        let relaunched = AchievementsAccountStore(storage: storage, client: store.client)
+        #expect(relaunched.hardcore == true && relaunched.account?.hardcore == true)
+    }
+
+    @Test func clearErrorResetsStaleSignInError() async {
+        let site = FakeSite([:])
+        let store = AchievementsAccountStore(storage: storage(), client: RetroAchievementsClient(userAgent: "T", transport: site.transport))
+        await store.signIn(username: "a", password: "b")
+        #expect(store.error != nil)
+        store.clearError()
+        #expect(store.error == nil)
     }
 
     @Test func aRefusedSignInKeepsNothing() async {

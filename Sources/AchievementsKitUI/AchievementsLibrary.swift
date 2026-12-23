@@ -18,9 +18,14 @@ public final class AchievementsLibrary<Key: Hashable> {
     public var fetches: Bool
     public let maxAge: TimeInterval
 
-    @ObservationIgnored private let hash: (Key) -> String
+    @ObservationIgnored private let hash: @MainActor (Key) async throws -> String
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let diskCache: AchievementsDiskCache?
+    @ObservationIgnored private var diskEntries: [String: AchievementsDiskCache.Entry] = [:]
+    @ObservationIgnored private var diskCacheLoaded = false
     @ObservationIgnored private var loaded: [Key: Loaded] = [:]
+    @ObservationIgnored private var generations: [Key: UInt64] = [:]
+    @ObservationIgnored private var inFlight: [Key: InFlight] = [:]
 
     private struct Loaded {
         let at: Date
@@ -28,46 +33,172 @@ public final class AchievementsLibrary<Key: Hashable> {
         let hardcore: Bool
     }
 
+    private struct InFlight {
+        let generation: UInt64
+        let username: String
+        let hardcore: Bool
+        let task: Task<Void, Never>
+    }
+
     /// `hash` gives the ROM hash RetroAchievements knows a game by (see `ROMHash`).
     public init(store: AchievementsAccountStore, fetches: Bool = true, maxAge: TimeInterval = 600,
-                now: @escaping () -> Date = Date.init, hash: @escaping (Key) -> String) {
+                cacheURL: URL? = nil, now: @escaping () -> Date = Date.init, hash: @escaping (Key) -> String) {
         self.store = store
         self.fetches = fetches
         self.maxAge = maxAge
+        self.diskCache = cacheURL.map(AchievementsDiskCache.init(url:))
         self.now = now
-        self.hash = hash
+        self.hash = { key in hash(key) }
+        observeSignOut()
+    }
+
+    /// `hash` computes the ROM hash asynchronously (for example with `ROMHash.md5(contentsOf:)`).
+    @_disfavoredOverload
+    public init(store: AchievementsAccountStore, fetches: Bool = true, maxAge: TimeInterval = 600,
+                cacheURL: URL? = nil, now: @escaping () -> Date = Date.init,
+                hash: @escaping @Sendable (Key) async throws -> String) where Key: Sendable {
+        self.store = store
+        self.fetches = fetches
+        self.maxAge = maxAge
+        self.diskCache = cacheURL.map(AchievementsDiskCache.init(url:))
+        self.now = now
+        self.hash = { key in try await hash(key) }
+        observeSignOut()
+    }
+
+    private func observeSignOut() {
+        store.addSignOutObserver(self) { [weak self] in
+            self?.clearAll(clearDisk: true)
+        }
     }
 
     /// Reads a game's achievements and unlocks, at most every `maxAge` unless `force`. Signed out, it forgets
     /// everything it showed. Unlocks are softcore unless the account is set to hardcore.
     public func refresh(_ key: Key, force: Bool = false) async {
         guard let account = store.account else {
-            progress = [:]
-            failure = [:]
-            loaded = [:]
+            clearAll(clearDisk: false)
             return
         }
-        guard fetches, !loading.contains(key) else { return }
+        guard fetches else { return }
         if let last = loaded[key], last.username != account.username || last.hardcore != account.hardcore {
             // Another player, or the other mode: what's on screen isn't theirs.
             progress[key] = nil
             failure[key] = nil
             loaded[key] = nil
         }
-        if !force, progress[key] != nil, let last = loaded[key], now().timeIntervalSince(last.at) < maxAge { return }
+        if let current = inFlight[key] {
+            let sameContext = current.username == account.username && current.hardcore == account.hardcore
+            if !force && sameContext {
+                await current.task.value
+                return
+            }
+            // Either `force` was requested or the account / hardcore mode changed while in flight.
+            current.task.cancel()
+            inFlight[key] = nil
+        }
+        if !force, progress[key] != nil, let last = loaded[key],
+           last.username == account.username, last.hardcore == account.hardcore,
+           now().timeIntervalSince(last.at) < maxAge {
+            return
+        }
+
+        let gen = (generations[key] ?? 0) &+ 1
+        generations[key] = gen
         loading.insert(key)
-        defer { loading.remove(key) }
-        do {
-            let read = try await store.client.progress(hash: hash(key), account: account, hardcore: account.hardcore)
-            guard store.account?.username == account.username else { return }
-            progress[key] = read
-            loaded[key] = Loaded(at: now(), username: account.username, hardcore: account.hardcore)
-            failure[key] = nil
-        } catch let error as AchievementsError {
-            guard store.account?.username == account.username else { return }
-            failure[key] = error
-        } catch {
-            // Cancelled: the view asking went away. The client throws only AchievementsError otherwise.
+
+        let task = Task { @MainActor in
+            defer {
+                if self.generations[key] == gen {
+                    self.loading.remove(key)
+                    self.inFlight[key] = nil
+                }
+            }
+            do {
+                await self.loadDiskCacheIfNeeded()
+                try Task.checkCancellation()
+                let romHash = try await self.hash(key)
+                try Task.checkCancellation()
+
+                let cacheKey = AchievementsDiskCache.key(username: account.username, hardcore: account.hardcore, hash: romHash)
+                if !force, let cached = self.diskEntries[cacheKey] {
+                    if self.now().timeIntervalSince(cached.at) < self.maxAge {
+                        guard self.generations[key] == gen,
+                              self.store.account?.username == account.username,
+                              self.store.hardcore == account.hardcore else { return }
+                        self.progress[key] = cached.progress
+                        self.loaded[key] = Loaded(at: cached.at, username: account.username, hardcore: account.hardcore)
+                        self.failure[key] = nil
+                        return
+                    } else if self.progress[key] == nil {
+                        self.progress[key] = cached.progress
+                    }
+                }
+
+                let read = try await self.store.client.progress(hash: romHash, account: account, hardcore: account.hardcore)
+                try Task.checkCancellation()
+                guard self.generations[key] == gen,
+                      self.store.account?.username == account.username,
+                      self.store.hardcore == account.hardcore else { return }
+                let fetchedAt = self.now()
+                self.progress[key] = read
+                self.loaded[key] = Loaded(at: fetchedAt, username: account.username, hardcore: account.hardcore)
+                self.failure[key] = nil
+                await self.saveDiskEntry(key: cacheKey, entry: AchievementsDiskCache.Entry(at: fetchedAt, progress: read))
+            } catch is CancellationError {
+                // Cancelled: the view went away or a newer refresh took over.
+            } catch let error as AchievementsError {
+                guard self.generations[key] == gen,
+                      self.store.account?.username == account.username,
+                      self.store.hardcore == account.hardcore else { return }
+                self.failure[key] = error
+            } catch {
+                guard !Task.isCancelled,
+                      self.generations[key] == gen,
+                      self.store.account?.username == account.username,
+                      self.store.hardcore == account.hardcore else { return }
+                self.failure[key] = .unknownGame
+            }
+        }
+        inFlight[key] = InFlight(generation: gen, username: account.username, hardcore: account.hardcore, task: task)
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    private func loadDiskCacheIfNeeded() async {
+        guard !diskCacheLoaded, let diskCache else {
+            diskCacheLoaded = true
+            return
+        }
+        let entries = await Task.detached { diskCache.loadAll() }.value
+        guard !diskCacheLoaded else { return }
+        diskEntries = entries
+        diskCacheLoaded = true
+    }
+
+    private func saveDiskEntry(key: String, entry: AchievementsDiskCache.Entry) async {
+        guard let diskCache else { return }
+        diskEntries[key] = entry
+        let snapshot = diskEntries
+        await Task.detached { diskCache.saveAll(snapshot) }.value
+    }
+
+    private func clearAll(clearDisk: Bool) {
+        for (key, item) in inFlight {
+            generations[key] = (generations[key] ?? 0) &+ 1
+            item.task.cancel()
+        }
+        inFlight = [:]
+        loading = []
+        progress = [:]
+        failure = [:]
+        loaded = [:]
+        shown = nil
+        if clearDisk {
+            diskEntries = [:]
+            diskCache?.clear()
         }
     }
 
@@ -85,10 +216,7 @@ public final class AchievementsLibrary<Key: Hashable> {
     /// Signs out and forgets everything shown, as the self-test does after `showSample`.
     public func reset() {
         store.signOut()
-        progress = [:]
-        failure = [:]
-        loaded = [:]
-        shown = nil
+        clearAll(clearDisk: true)
     }
 }
 

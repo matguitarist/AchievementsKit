@@ -48,24 +48,30 @@ public final class AchievementsAccountStore {
         didSet { storage.defaults.set(hardcore, forKey: storage.hardcoreKey) }
     }
     public private(set) var isSigningIn = false
-    /// Whether the Keychain holds a token for `username`, kept here so views reading `account` redraw when it changes.
-    private var hasToken = false
+    /// Cached token from the Keychain, kept in memory so `account` never runs synchronous Keychain IPC on `@MainActor`.
+    private var token: String?
     /// Why the last sign-in failed.
     public private(set) var error: AchievementsError?
+
+    private struct SignOutObserver {
+        weak var owner: AnyObject?
+        let handler: @MainActor () -> Void
+    }
+    @ObservationIgnored private var signOutObservers: [SignOutObserver] = []
 
     public init(storage: Storage, client: RetroAchievementsClient) {
         self.storage = storage
         self.client = client
         let kept = storage.account
         username = kept?.username
-        hasToken = kept != nil
+        token = kept?.token
         hardcore = storage.defaults.bool(forKey: storage.hardcoreKey)
     }
 
-    /// The signed-in account, built from the observed user name, hardcore choice and token presence, so a
-    /// view reading it redraws on sign-in, sign-out and a hardcore change. Only the token is read from the Keychain.
+    /// The signed-in account, built from the observed user name, cached token and hardcore choice, so a
+    /// view reading it redraws on sign-in, sign-out and a hardcore change without hitting Keychain IPC.
     public var account: AchievementsAccount? {
-        guard let username, hasToken, let token = storage.keychain.string(for: username) else { return nil }
+        guard let username, let token else { return nil }
         return AchievementsAccount(username: username, token: token, hardcore: hardcore)
     }
 
@@ -93,7 +99,13 @@ public final class AchievementsAccountStore {
         if let previous, previous != account.username { try? storage.keychain.remove(previous) }
         storage.defaults.set(account.username, forKey: storage.usernameKey)
         username = account.username
-        hasToken = true
+        token = account.token
+        hardcore = account.hardcore
+        error = nil
+    }
+
+    /// Clears the last sign-in error, e.g. when the person edits their credentials.
+    public func clearError() {
         error = nil
     }
 
@@ -122,7 +134,16 @@ public final class AchievementsAccountStore {
         if let username { try? storage.keychain.remove(username) }
         storage.defaults.removeObject(forKey: storage.usernameKey)
         username = nil
-        hasToken = false
+        token = nil
         error = nil
+        signOutObservers.removeAll { $0.owner == nil }
+        for observer in signOutObservers {
+            observer.handler()
+        }
+    }
+
+    package func addSignOutObserver(_ owner: AnyObject, handler: @escaping @MainActor () -> Void) {
+        signOutObservers.removeAll { $0.owner == nil }
+        signOutObservers.append(SignOutObserver(owner: owner, handler: handler))
     }
 }
