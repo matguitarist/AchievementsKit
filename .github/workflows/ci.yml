@@ -17,6 +17,7 @@ jobs:
       - name: Build (release)
         run: swift build -c release
       - name: Tests
-        run: swift test
+        # Through Xcode: Swift 6.3's `swift test` copies the string catalog without compiling it, so no French.
+        run: xcodebuild test -scheme AchievementsKit-Package -destination 'platform=macOS,arch=arm64'
       - name: Build for iOS
         run: xcodebuild -scheme AchievementsKit -destination 'generic/platform=iOS' -quiet build
